@@ -12,7 +12,27 @@ argument_specs:
       vaultwarden_domain:
         type: str
         required: true
-        description: The domain name, e.g. vaultwarden.eample.com
+        description: The domain name, e.g. vaultwarden.example.com
+
+      vaultwarden_smtp_from:
+        type: str
+        required: true
+        description: The from email address, e.g. vaultwarden@example.com
+
+      vaultwarden_smtp_host:
+        type: str
+        required: true
+        description: The smtp server, e.g. smtp.example.com
+
+      vaultwarden_smtp_username:
+        type: str
+        required: true
+        description: The smtp user name
+
+      vaultwarden_smtp_password:
+        type: str
+        required: true
+        description: The smtp user password
 
       vaultwarden_user:
         type: str
@@ -28,6 +48,30 @@ argument_specs:
         type: str
         default: 127.0.0.1:8000
         description: The vaultwarden http host port to bind
+
+      vaultwarden_smtp_port:
+        type: int
+        default: 587
+        description: The smtp port
+
+      vaultwarden_smtp_security:
+        type: str
+        default: starttls
+        choices:
+          - starttls
+          - force_tls
+          - off
+        description: The tls security mechanism to use
+
+      vaultwarden_smtp_from_name:
+        type: str
+        default: Vaultwarden
+        description: The email from name, e.g. Vaultwarden <user@example.com>
+
+      vaultwarden_smtp_timeout:
+        type: int
+        default: 15
+        description: The smtp timeout
 
       vaultwarden_admin_token:
         type: str

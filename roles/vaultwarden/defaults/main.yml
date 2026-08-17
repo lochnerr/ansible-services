@@ -4,3 +4,8 @@
 vaultwarden_user: vaultwarden
 vaultwarden_group: vaultwarden
 vaultwarden_port: 127.0.0.1:8000
+
+vaultwarden_smtp_port: 587
+vaultwarden_smtp_security: starttls
+vaultwarden_smtp_from_name: Vaultwarden
+vaultwarden_smtp_timeout: 15
