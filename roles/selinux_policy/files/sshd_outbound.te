@@ -1,0 +1,12 @@
+
+module sshd_outbound 1.0;
+
+require {
+	type sshd_session_t;
+	type ssh_port_t;
+	class tcp_socket name_connect;
+}
+
+#============= sshd_session_t ==============
+
+allow sshd_session_t ssh_port_t:tcp_socket name_connect;

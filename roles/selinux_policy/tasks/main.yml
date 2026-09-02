@@ -21,7 +21,7 @@
 
 - name: Copy type enforcement policy file
   ansible.builtin.copy:
-    src: "{{ selinux_policy_file }}"
+    src: "{{ selinux_policy_file | default( 'files/' ~ selinux_policy_name ~ '.te' )  }}"
     dest: "/etc/ansible/selinux/{{ selinux_policy_name }}.te"
   register: policy_file_copy
 

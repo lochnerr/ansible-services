@@ -11,7 +11,7 @@ argument_specs:
 
       selinux_policy_file:
         type: str
-        required: true
+        default: files/ ~ selinux_policy_name ~ .te
         description: The full path of the specification file
 
       selinux_policy_name:
