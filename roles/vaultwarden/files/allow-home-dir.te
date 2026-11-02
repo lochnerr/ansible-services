@@ -1,0 +1,14 @@
+
+module allow-home-dir 1.0;
+
+require {
+	type container_t;
+	type user_home_t;
+	class dir { add_name create remove_name write };
+	class file { create lock map open read setattr unlink write };
+}
+
+#============= container_t ==============
+allow container_t user_home_t:dir { add_name create remove_name write };
+allow container_t user_home_t:file { create lock open read setattr unlink write };
+allow container_t user_home_t:file map;
