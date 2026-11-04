@@ -1,0 +1,77 @@
+---
+# tasks/main.yml file for role libvirt
+
+- name: Warning if not running on tested Linux family
+  ansible.builtin.debug:
+    msg: "Warning: This has not been tested on {{ ansible_facts['os_family'] }} based systems"
+  when: ansible_facts['os_family'] not in ['RedHat', 'Debian']
+
+- name: Install RedHat Packages
+  ansible.builtin.package:
+    name:
+      - libvirt
+      - libvirt-daemon-kvm
+      - virt-install
+    state: present
+  no_log: true
+  when: ansible_facts['os_family'] in ['RedHat']
+
+- name: Install Debian Packages
+  ansible.builtin.package:
+    name:
+      - libvirt-daemon-system
+      - libvirt-clients
+      - qemu-kvm
+      - virtinst
+    state: present
+    update_cache: true
+  no_log: true
+  when: ansible_facts['os_family'] in ['Debian']
+
+  # sudo usermod -aG libvirt $USER
+- name: Add user to a libvirt group
+  ansible.builtin.user:
+    name: "admin"
+    groups: "libvirt"
+    append: true
+
+# Reminder: Debian derivatives do not need to enable and start the libvirt daemon.
+- name: Start and enable libvirt daemon Service
+  ansible.builtin.service:
+    name: libvirtd
+    state: started
+    enabled: true
+  no_log: true
+  when: ansible_facts['os_family'] in ['RedHat']
+
+- name: Check if the bridge exists
+  ansible.builtin.shell:
+    cmd: "virsh net-list --all | grep isolated"
+  register: virsh_result
+  failed_when: virsh_result.rc > 1
+  changed_when: virsh_result.rc == 1
+
+- name: Create the bridge
+  when: virsh_result.changed
+  block:
+    - name: Create the bridge definition
+      ansible.builtin.shell:
+        cmd: cat > /tmp/net-define.xml
+        stdin: |
+          <network>
+            <name>isolated</name>
+            <bridge name='viriso' stp='off' delay='0'/>
+          </network>
+
+    - name: Create the bridge
+      ansible.builtin.command:
+        cmd: virsh net-define /tmp/net-define.xml
+
+    - name: Set the bridge to autostart
+      ansible.builtin.command:
+        cmd: virsh net-autostart isolated
+
+    - name: Start the bridge
+      ansible.builtin.command:
+        cmd: virsh net-start isolated
+
