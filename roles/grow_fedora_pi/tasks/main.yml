@@ -1,0 +1,44 @@
+---
+# tasks/main.yml file for role grow_fedora_pi
+
+# Note: If the volume group systemVG does not exist, this role will not do anything.
+
+- name: Check if the system volume group has already been resized
+  ansible.builtin.shell:
+    cmd: |
+      # Get the volume group size in bytes.
+      # pvs --units b
+      # PV         VG       Fmt  Attr PSize       PFree      
+      # /dev/vda3  systemVG lvm2 a--  8095006720B 2243952640B
+      size=$(pvs --units b | grep systemVG | awk '{print $5}' | cut -dB -f1)
+      # Unable to get the VG size so set it high to prevent resizing.
+      [ -z "$size" ] && size=99999999999
+      # Get the boot partition name in order to extract the device.
+      boot_part=$(pvs | grep systemVG | awk '{print $1}')
+      # Strip off the partition number if preceeded by the letter p.
+      boot_dev=$(echo "$boot_part" | sed -E 's/(.*)p[0-9]$/\1/')
+      # If the result is the same as the original, just strip the trailing partition digit instead.
+      [ "$boot_part" = "$boot_dev" ] && boot_dev=$(echo "$boot_part" | sed -E 's/(.*)[0-9]$/\1/')
+      # Save the boot device to stdout for the parted command below.
+      echo "$boot_dev"
+      # If it is less than 12G (rc=0), then it needs to be resized.
+      [ "$size" -lt "12000000000" ]
+  failed_when: false
+  changed_when: check_result.rc == 0
+  register: check_result
+
+- name: Resize the system volume group
+  when: check_result.changed
+  block:
+    - name: Resize the partition containing the lvm physical volume
+      ansible.builtin.command:
+        cmd: echo parted {{ check_result.stdout }} resizepart 3 100%
+
+    - name: Resize the LVM Physical Volume (PV)
+      ansible.builtin.command:
+        cmd: echo pvresize $(pvs | grep systemVG | awk '{print $1}')
+
+    - name: Resize the LVM Logical Volume (LV) and the file system
+      ansible.builtin.command:
+        cmd: echo lvextend -L +10G -r systemVG/LVRoot
+
