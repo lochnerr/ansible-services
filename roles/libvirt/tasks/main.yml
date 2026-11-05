@@ -28,7 +28,6 @@
   no_log: true
   when: ansible_facts['os_family'] in ['Debian']
 
-  # sudo usermod -aG libvirt $USER
 - name: Add user to a libvirt group
   ansible.builtin.user:
     name: "admin"
@@ -44,17 +43,17 @@
   no_log: true
   when: ansible_facts['os_family'] in ['RedHat']
 
-- name: Check if the bridge exists
+- name: Check if the isolated virtual network is defined
   ansible.builtin.shell:
     cmd: "virsh net-list --all | grep isolated"
   register: virsh_result
   failed_when: virsh_result.rc > 1
   changed_when: virsh_result.rc == 1
 
-- name: Create the bridge
+- name: Create the isolated virtual network
   when: virsh_result.changed
   block:
-    - name: Create the bridge definition
+    - name: Create the isolated virtual network definition
       ansible.builtin.shell:
         cmd: cat > /tmp/net-define.xml
         stdin: |
@@ -63,15 +62,45 @@
             <bridge name='viriso' stp='off' delay='0'/>
           </network>
 
-    - name: Create the bridge
-      ansible.builtin.command:
-        cmd: virsh net-define /tmp/net-define.xml
+    - name: Define the isolated network
+      ansible.builtin.shell:
+        cmd: |
+          virsh net-define /tmp/net-define.xml
+          virsh net-autostart isolated
+          virsh net-start isolated
 
-    - name: Set the bridge to autostart
-      ansible.builtin.command:
-        cmd: virsh net-autostart isolated
+- name: Check if the lan virtual network is defined
+  ansible.builtin.shell:
+    cmd: virsh net-list --all | grep lan-net
+  register: check_network
+  failed_when: check_network.rc > 1
+  changed_when: false
 
-    - name: Start the bridge
-      ansible.builtin.command:
-        cmd: virsh net-start isolated
+- name: Ensure that the underlying bridge exists
+  ansible.builtin.shell:
+    cmd: |
+      [ -d /sys/class/net/{{ libvirt_bridge | default('br0') }}/bridge ]
+  register: check_bridge
+  failed_when: check_bridge.rc > 1
+  changed_when: false
+
+- name: Create the lan-net virtual network
+  when: check_network.rc == 1 and check_bridge.rc == 0
+  block:
+    - name: Create the lan-net virtual network definition
+      ansible.builtin.shell:
+        cmd: cat > /tmp/net-define.xml
+        stdin: |
+          <network>
+            <name>lan-net</name>
+            <forward mode='bridge'/>
+            <bridge name='{{ libvirt_bridge | default('br0') }}'/>
+          </network>
+
+    - name: Define the lan-net network
+      ansible.builtin.shell:
+        cmd: |
+          virsh net-define /tmp/net-define.xml
+          virsh net-autostart lan-net
+          virsh net-start lan-net
 
