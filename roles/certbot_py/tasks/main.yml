@@ -1,9 +1,15 @@
 ---
 # tasks/main.yml file for role certbot_py
 
+# This is now obsolete.  After updating to Fedora 45 this stopped working.
+# It was created to support IP Address certificates before the version that supported it (5.4.0) was available via normal package managers.
+# Note: As of 11/10/2026 the Fedora 45 version of certbot is 5.8.0.
+
 - name: Assert Supported O/S Family
   ansible.builtin.assert:
-    that: ansible_facts['os_family'] in ['Debian', 'RedHat']
+    that:
+     - ansible_facts['os_family'] in ['Debian', 'RedHat']
+     - 'Fail' == 'because obsolete!'
 
 - name: Install Debian python Packages
   ansible.builtin.package:
