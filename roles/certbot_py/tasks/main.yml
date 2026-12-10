@@ -9,7 +9,7 @@
   ansible.builtin.assert:
     that:
      - ansible_facts['os_family'] in ['Debian', 'RedHat']
-     - 'Fail' == 'because obsolete!'
+     - ansible_facts['os_family'] == 'because this role is now obsolete'
 
 - name: Install Debian python Packages
   ansible.builtin.package:
