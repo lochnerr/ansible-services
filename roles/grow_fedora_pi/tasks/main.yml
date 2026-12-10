@@ -41,4 +41,3 @@
     - name: Resize the LVM Logical Volume (LV) and the file system
       ansible.builtin.command:
         cmd: echo lvextend -L +10G -r systemVG/LVRoot
-

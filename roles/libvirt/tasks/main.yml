@@ -103,4 +103,3 @@
           virsh net-define /tmp/net-define.xml
           virsh net-autostart lan-net
           virsh net-start lan-net
-
