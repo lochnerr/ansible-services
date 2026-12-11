@@ -1,0 +1,26 @@
+---
+# handlers/main.yml file for role vaultwarden
+
+- name: Restart SSH Service Message
+  ansible.builtin.debug:
+    msg: "Restarting SSH..."
+  listen: Restart SSH Service
+
+- name: Restart SSH Service
+  ansible.builtin.service:
+    name: sshd
+    enabled: true
+    state: restarted
+  listen: Restart SSH Service
+
+- name: Restart NGINX Service Message
+  ansible.builtin.debug:
+    msg: "Restarting NGINX..."
+  listen: Restart NGINX Service
+
+- name: Restart NGINX Service
+  ansible.builtin.service:
+    name: nginx
+    enabled: true
+    state: restarted
+  listen: Restart NGINX Service

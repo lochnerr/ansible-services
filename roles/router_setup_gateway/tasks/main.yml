@@ -1,0 +1,85 @@
+---
+# tasks/main.yml file for role router_setup_gateway
+
+  - name: Verify supported O/S
+    ansible.builtin.assert:
+      that:
+      - ansible_facts['distribution'] == 'Alpine' 
+      - ansible_facts['distribution_version'] is version('3.23.0', '>=')
+      fail_msg:    "Distribution {{ ansible_facts['distribution'] }} Version {{ ansible_facts['distribution_version'] }} is not supported."
+      success_msg: "Distribution {{ ansible_facts['distribution'] }} Version {{ ansible_facts['distribution_version'] }} is supported."
+
+  - name: Install packages
+    ansible.builtin.package:
+      name:
+      - openssh-server
+      - nginx
+      - nginx-mod-stream
+      state: present
+      update_cache: true
+    no_log: true
+    notify:
+    - Restart SSH Service
+    - Restart NGINX Service
+
+  - name: Create the stream configuration file for nginx
+    ansible.builtin.copy:
+      dest: /etc/nginx/stream.d/https.conf
+      owner: root
+      group: root
+      mode: '0644'
+      content: |
+        # Managed by Ansible
+        # Pass incoming http(s) requests to the target router.
+        server {
+            listen 443;
+            proxy_pass {{ router_setup_target | default('192.168.1.1') }}:443;
+        }
+    notify:
+    - Restart NGINX Service
+
+  - name: Replace the default http config
+    ansible.builtin.copy:
+      dest: /etc/nginx/http.d/default.conf
+      owner: root
+      group: root
+      mode: '0644'
+      content: |
+        # Managed by Ansible
+        # This is a default site configuration which will simply redirect all
+        # http requests to https.
+
+        server {
+            listen 80 default_server;
+            listen [::]:80 default_server;
+
+            return 301 https://$host$request_uri;
+        }
+    notify:
+    - Restart NGINX Service
+
+  - name: Enable TCP forwarding for host jumping
+    ansible.builtin.lineinfile:
+      path: /etc/ssh/sshd_config
+      regexp: "^[[:space:]]*AllowTcpForwarding.*"
+      line: AllowTcpForwarding yes
+    notify:
+    - Restart SSH Service
+
+  - name: Disable future cloud-init network configuration.
+    ansible.builtin.lineinfile:
+      path: /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+      line: "network: {config: disabled}"
+      create: True
+
+  - name: Determine last ethernet interface
+    ansible.builtin.shell:
+      cmd: ls /sys/class/net | grep -v lo | tail -1 || true
+    register: router_setup_gateway__last_interface
+    changed_when: False
+
+# TODO This needs to updated to support a VLAN as the target connection.
+
+  - name: Display info
+    ansible.builtin.debug:
+      var: router_setup_gateway__last_interface

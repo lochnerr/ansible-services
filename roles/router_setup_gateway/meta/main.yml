@@ -1,0 +1,18 @@
+---
+galaxy_info:
+  author: devops
+  description: clone1.services router_setup_gateway Role
+  company: clone1
+
+  license: MIT
+
+  min_ansible_version: "2.14"
+
+  platforms:
+  - name: Alpine
+    versions:
+    - 3.23.9+
+
+  galaxy_tags: []
+
+dependencies: []
