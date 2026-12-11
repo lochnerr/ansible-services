@@ -1,0 +1,58 @@
+---
+# tasks/main.yml file for role host_bridge
+- name: Verify RedHat
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['RedHat', 'Debian']
+    fail_msg: "This role is only valid for RedHat and Debian derivatives."
+    quiet: true
+
+# This role supports cloud-init netplan (Debian/Ubuntu) and
+# NetworkManager (RedHat) network configurations only.
+
+- name: Check if cloud init netplan
+  ansible.builtin.stat:
+    path: /etc/netplan/50-cloud-init.yaml
+  register: netplan_check
+
+- name: Update Netplan Config
+  ansible.builtin.template:
+    src: netplan.j2
+    dest: /etc/netplan/50-cloud-init.yaml
+    mode: '0600'
+    backup: true
+  register: netplan_file
+  when: netplan_check.stat.exists
+
+- name: Block for RedHat systems
+  block:
+    - name: Copy shell script
+      ansible.builtin.copy:
+        src: create_host_bridge
+        dest: /tmp/create_host_bridge
+        mode: '0700'
+      changed_when: false
+
+    - name: Create the bridge
+      ansible.builtin.shell: >
+        /tmp/create_host_bridge
+        "{{ host_bridge.ipv4.method | default('auto') }}"
+        "{{ host_bridge.ipv4.addresses }}"
+        "{{ host_bridge.ipv4.gateway }}"
+        "{{ host_bridge.ipv4.dns }}"
+      register: create_result
+      changed_when: create_result.rc == 2
+      failed_when: create_result.rc not in [0, 2]
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Message
+  ansible.builtin.debug:
+    msg: "IMPORTANT: Reboot needed for network changes to take effect!"
+  when: netplan_file.changed or create_result.changed
+
+#- name: Reboot remote host and don't wait
+#  ansible.builtin.shell: "sleep 2 && shutdown -r now"
+#  async: 1
+#  poll: 0
+#  ignore_errors: true
+#  when: netplan_file.changed or create_result.changed

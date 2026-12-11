@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+
+# create_host_bridge: Create bridge on bond for virtual machine host.
+
+# This creates a bridge br0 containing a bond br0-bond0 that has a single interface. It will only create
+# the bridge once and does not update any settings on subsequent runs.
+
+if [ -z "$1" ]; then
+	echo "Format: $(basename "$0") method [ addresses gateway dns ]"
+	exit 1
+fi
+
+if [ "$(id -u)" != "0" ]; then
+	echo "Must be root!"
+	exit 1
+fi
+
+if ! command -v nmcli >/dev/null 2>&1 ; then
+	echo "Error: This command requires nmcli, aborting!"
+	exit 1
+fi
+
+# Redirect stdout and stderr through tee to logfile.
+exec > >(tee -a /var/log/create_host_bridge.log) 2>&1
+
+echo "Started: $(date)"
+
+method="$1"
+addresses="$2"
+gateway="$3"
+dns="$4"
+
+# Step 1: Create the Network Bridge
+
+bridge="br0"
+if nmcli conn show "${bridge}" >/dev/null 2>&1 ; then
+	echo "Info: Bridge ${bridge} already exists, ignoring!"
+else
+	# Create the virtual bridge:
+	sudo nmcli con add type bridge ifname ${bridge} con-name ${bridge}
+
+	# Disable Spanning Tree Protocol (STP):  This is seldom needed on a host bridge.
+	sudo nmcli con mod ${bridge} bridge.stp no
+
+	created="true"
+fi
+
+# Step 2: Create the Bond
+
+bond="bond0"
+# This is the default con-name for a bond when not explicitly specified.
+bond_name="bridge-slave-${bond}"
+if nmcli conn show "${bond_name}" >/dev/null 2>&1 ; then
+	echo "Info: Bond ${bond_name} already exists, ignoring!"
+else
+	# Create the bond and assign it to the bridge as a slave port:
+	sudo nmcli con add type bond ifname ${bond} con-name ${bond_name} bond.options "mode=active-backup,miimon=100" master ${bridge} slave-type bridge
+
+	# Disable IPv4 and IPv6 on the bond itself, as the IP address will live on the bridge:
+	sudo nmcli con mod ${bond_name} ipv4.method disabled ipv6.method ignore
+
+	created="true"
+fi
+
+# Step 3: Add Ethernet Slave to the Bond
+
+# If there are any bond slaves, presume the bond has already been set up.
+if nmcli conn show | grep bond-slave- >/dev/null 2>&1 ; then
+	echo "Info: Bond member $(nmcli conn show | grep bond-slave- | head -1 | cut -d ' ' -f 1) already exists, ignoring!"
+else
+	# Pick the first interface after the loopback to be the initial bond member.
+	# Additional bond members can be added manually later.
+	interface="$(ip a | grep '^[0-9]:' | grep -Ev 'lo' | head -1 | cut -d: -f 2 | awk '{print $1}')"
+	if [ -z "${interface}" ]; then
+		echo "Error: Unable to identify ethernet interface."
+		exit 1
+	fi
+
+	# Add the interface.
+	sudo nmcli con add con-name "bond-slave-${interface}" type ethernet ifname "${interface}" master ${bond} slave-type bond
+
+	created="true"
+fi
+
+# Step 4: Set the IPv4 settings and reboot.
+
+if [ -n "$created" ]; then
+
+	# Set the IPv4 settings for the bridge.
+	if [ "${method}" = "manual" ]; then
+		# Static IP
+		sudo nmcli con mod ${bridge} \
+		  ipv4.addresses "${addresses}" \
+		  ipv4.gateway "${gateway}" \
+		  ipv4.dns "${dns}" \
+		  ipv4.method manual
+	else
+		# DHCP
+		sudo nmcli con mod ${bridge} ipv4.method auto
+	fi
+
+	# Destroy cloud-init connection, if there is one.
+	existing="$(nmcli conn show | grep cloud-init | head -1 | awk '{print $3}')"
+	if [ -n "${existing}" ]; then
+		sudo nmcli conn down "${existing}"
+		sudo nmcli conn dele "${existing}"
+	fi
+
+	echo "Bridge Created"
+	
+	# Indicates changed to ansible.
+	exit 2
+fi
+
+exit 0
+
